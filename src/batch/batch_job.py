@@ -41,6 +41,7 @@ a, _ = p.parse_known_args()                   # Glue dokłada własne argumenty
 B = f"s3://{a.bucket}"
 spark = SparkSession.builder.getOrCreate()
 spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+spark.conf.set("spark.sql.sources.partitionColumnTypeInference.enabled", "false")  # ingest_date zostaje tekstem
 s3 = boto3.client("s3")
 
 

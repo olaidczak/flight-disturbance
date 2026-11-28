@@ -26,7 +26,7 @@ def to_doc(row) -> str | None:
     doc = to_silver(rec)
     if doc is None:
         return None
-    doc["ingest_date"] = row.ingest_date
+    doc["ingest_date"] = str(row.ingest_date)  # Spark może wczytać partycję jako date
     return json.dumps(doc, ensure_ascii=False)
 
 

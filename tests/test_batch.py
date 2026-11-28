@@ -220,3 +220,10 @@ def test_read_rows_jsonl_does_not_split_on_unicode_line_separators():
     s3.objects[key] = rec.to_json().encode()
     rows = list(batch_rows.read_rows(s3, "b", [key], jsonl=True))
     assert len(rows) == 1 and json.loads(rows[0][5])["note"] == "a b\u0085c"
+
+
+def test_to_doc_accepts_ingest_date_read_by_spark_as_date_object():
+    import datetime
+
+    doc = json.loads(batch_rows.to_doc(row_from(opensky_record(), ingest_date=datetime.date(2026, 11, 28))))
+    assert doc["ingest_date"] == "2026-11-28"
