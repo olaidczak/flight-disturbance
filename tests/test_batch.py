@@ -227,3 +227,11 @@ def test_to_doc_accepts_ingest_date_read_by_spark_as_date_object():
 
     doc = json.loads(batch_rows.to_doc(row_from(opensky_record(), ingest_date=datetime.date(2026, 11, 28))))
     assert doc["ingest_date"] == "2026-11-28"
+
+
+def test_to_doc_upgrades_legacy_flat_tomorrow_io_payload():
+    new = tomorrow_io.parse(
+        {"data": {"time": "2026-11-20T11:55:00Z", "values": TOMORROW_SAMPLE["data"]["values"]},
+         "location": {"lat": 52.1, "lon": 20.9}}, "EPWA", NOW)
+    legacy = type(new)(**{**new.__dict__, "payload": {"station": "EPWA", **TOMORROW_SAMPLE["data"]["values"]}})
+    assert json.loads(batch_rows.to_doc(row_from(legacy))) == json.loads(batch_rows.to_doc(row_from(new)))
