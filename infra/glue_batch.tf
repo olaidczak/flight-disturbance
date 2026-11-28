@@ -67,9 +67,12 @@ data "aws_iam_policy_document" "glue_job" {
     ]
   }
   statement {
-    sid       = "WriteLake"
-    actions   = ["s3:PutObject", "s3:DeleteObject"] # DeleteObject: nadpisanie partycji i pliki _temporary
-    resources = ["${local.lake_arn}/lake/*"]
+    sid     = "WriteLake"
+    actions = ["s3:PutObject", "s3:DeleteObject"] # DeleteObject: nadpisanie partycji i pliki _temporary
+    resources = [
+      "${local.lake_arn}/lake/*",
+      "${local.lake_arn}/lake_$folder$", # znacznik katalogu tworzony przez konektor S3 Sparka w korzeniu bucketa
+    ]
   }
   statement {
     sid       = "List"
