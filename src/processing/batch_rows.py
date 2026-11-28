@@ -17,16 +17,27 @@ def parse(line: str) -> tuple:
             json.dumps(r.get("location")), json.dumps(r["payload"], separators=(",", ":")))
 
 
+def _upgrade_payload(source: str, event_time: str, payload: dict) -> dict:
+    """Stare rekordy sprzed zmiany formatu pollera -> obecny format payloadu (bronze zostaje nietknięte).
+
+    tomorrow_io z 2026-11-20 miało płaski payload {station, <pola pogody>}; dziś jest
+    {station, response: {data: {time, values}}}, którego oczekuje to_silver."""
+    if source == "tomorrow_io" and "response" not in payload:
+        values = {k: v for k, v in payload.items() if k != "station"}
+        return {"station": payload.get("station"), "response": {"data": {"time": event_time, "values": values}}}
+    return payload
+
+
 def to_doc(row) -> str | None:
     """Wiersz bronze -> dokument silver jako tekst JSON (None = rekord odrzucony przez czyszczenie)."""
     rec = Record.from_json(json.dumps({
         "event_id": row.event_id, "source": row.source, "event_time": row.event_time,
         "ingestion_time": row.ingestion_time, "location": json.loads(row.location),
-        "payload": json.loads(row.payload)}))
+        "payload": _upgrade_payload(row.source, row.event_time, json.loads(row.payload))}))
     doc = to_silver(rec)
     if doc is None:
         return None
-    doc["ingest_date"] = row.ingest_date
+    doc["ingest_date"] = str(row.ingest_date)  # Spark może wczytać partycję jako date
     return json.dumps(doc, ensure_ascii=False)
 
 
