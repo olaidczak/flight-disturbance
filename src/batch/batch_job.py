@@ -8,6 +8,11 @@ Tryby (--mode):
   backfill  jednorazowo przenosi stare pliki JSON z bronze/ do Parquet (--from, --before).
   check     drukuje liczby wierszy i liczbę starych rekordów, których brakuje w lake/bronze.
 
+Małe pliki z S3 (stare JSON w bronze/, paczki JSONL w raw/) czytają processing.lake_spark.legacy_df
+i raw_df: listowanie i odczyt przez boto3 z wątkami w zadaniach Sparka, wielokrotnie szybciej niż
+spark.read.text / textFile na globie. Do backfillu uruchamiaj z większą liczbą workerów
+(aws glue start-job-run --number-of-workers 10 --timeout 120).
+
 Idempotencja: zapis nadpisuje tylko partycje ingest_date z danego dnia
 (spark.sql.sources.partitionOverwriteMode=dynamic), więc powtórka daje ten sam wynik.
 Seismic w silver to jeden wiersz na trzęsienie (wygrywa najnowszy lastupdate) i jest
@@ -19,10 +24,10 @@ import argparse
 from datetime import date, datetime, timedelta, timezone
 
 import boto3
-from pyspark.sql import SparkSession, Window, functions as F
+from pyspark.sql import SparkSession, functions as F
 
-from processing.batch_rows import COLS, parse, pending_days as _pending, to_doc
-from processing.batch_schemas import DATASETS, ddl, unknown_fields
+from processing.batch_rows import pending_days as _pending
+from processing.lake_spark import build_silver, legacy_df, raw_df, write_bronze
 
 p = argparse.ArgumentParser()
 p.add_argument("--bucket", required=True)
@@ -36,7 +41,6 @@ a, _ = p.parse_known_args()                   # Glue dokłada własne argumenty
 B = f"s3://{a.bucket}"
 spark = SparkSession.builder.getOrCreate()
 spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
-sc = spark.sparkContext
 s3 = boto3.client("s3")
 
 
@@ -58,80 +62,32 @@ def _list_days(prefix, key_prefix):
 
 def pending_days():
     today = datetime.now(timezone.utc).date().isoformat()
-    raw = _list_days("raw/", "ingest_date=")
-    done = _list_days("lake/_done/", "ingest_date=")
-    return _pending(raw, done, today)
+    return _pending(_list_days("raw/", "ingest_date="), _list_days("lake/_done/", "ingest_date="), today)
 
 
 def mark_done(day):
     s3.put_object(Bucket=a.bucket, Key=f"lake/_done/ingest_date={day}", Body=b"")
 
 
-# ---------------------------------------------------------------------------- bronze
-def legacy_rdd(*event_dates):
-    """Stare pliki JSON (jeden rekord w pliku). Bez argumentów -> wszystkie."""
-    paths = ([f"{B}/bronze/source=*/date={d}/*.json" for d in event_dates]
-             if event_dates else [f"{B}/bronze/source=*/date=*/*.json"])
-    return spark.read.option("wholetext", True).text(paths).rdd.map(lambda r: r.value)
-
-
-def to_df(rdd):
-    return spark.createDataFrame(rdd.map(parse), COLS)
-
-
-def write_bronze(df, day=None):
-    ingest = F.lit(day) if day else F.substring("ingestion_time", 1, 10)
-    df = df.withColumn("ingest_date", ingest)
-    w = Window.partitionBy("event_id").orderBy("ingestion_time")
-    df = df.withColumn("n", F.row_number().over(w)).where("n = 1").drop("n")  # dedup po event_id
-    (df.repartition("ingest_date", "source").write.mode("overwrite")
-       .partitionBy("ingest_date", "source").parquet(f"{B}/lake/bronze"))
-
-
-# ---------------------------------------------------------------------------- silver
-def build_silver(day=None):
-    bronze = spark.read.parquet(f"{B}/lake/bronze")
-    for name, source, series in DATASETS:  # NOAA dzielimy na trzy zbiory (wind, mag, kp)
-        src = bronze.where(F.col("source") == source)
-        if series:
-            src = src.where(F.col("payload").contains(f'"series":"{series}"'))
-        if day and source != "seismic":  # seismic zawsze liczymy z całej historii
-            src = src.where(F.col("ingest_date") == day)
-        docs = src.rdd.map(to_doc).filter(lambda x: x is not None)
-        if docs.isEmpty():
-            continue
-        extra = unknown_fields(name, docs.take(2000))  # wykrywa nowe pola w źródle
-        if extra:
-            print(f"UWAGA {name}: pola spoza schematu zostaną pominięte: {sorted(extra)}")
-        silver = spark.read.schema(ddl(name)).json(docs)
-        out = f"{B}/lake/silver/{name}"
-        if name == "seismic":  # jeden wiersz na trzęsienie, wygrywa najnowszy lastupdate
-            w = Window.partitionBy("event_id").orderBy(F.col("data.lastupdate").desc())
-            silver = silver.withColumn("n", F.row_number().over(w)).where("n = 1").drop("n")
-            silver.coalesce(1).write.mode("overwrite").parquet(out)
-        else:
-            (silver.repartition("ingest_date").write.mode("overwrite")
-                   .partitionBy("ingest_date").parquet(out))
-        print(f"silver {name}: {silver.count()} wierszy")
-
-
 # ----------------------------------------------------------------------------- tryby
 def process_day(day, legacy=False):
     parts = []
-    try:
-        parts.append(to_df(sc.textFile(f"{B}/raw/ingest_date={day}/*/*.jsonl")))
-    except Exception as e:  # noqa: BLE001  brak plików z tego dnia
-        print("brak raw dla", day, e)
-    if legacy:  # stare pliki, których ingestion_time wypada w tym dniu
+    raw = raw_df(spark, a.bucket, day)
+    if raw is not None:
+        parts.append(raw)
+    else:
+        print("brak raw dla", day)
+    if legacy:  # stare pliki, których ingestion_time wypada w tym dniu (data zdarzenia: ten dzień lub poprzedni)
         prev = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
-        parts.append(to_df(legacy_rdd(prev, day)).where(F.substring("ingestion_time", 1, 10) == day))
+        old = legacy_df(spark, a.bucket, event_dates=[prev, day])
+        parts.append(old.where(F.substring("ingestion_time", 1, 10) == day))
     if not parts:
         return
     df = parts[0]
     for extra in parts[1:]:
         df = df.unionByName(extra)
-    write_bronze(df, day)
-    build_silver(day)
+    write_bronze(df, B, day)
+    build_silver(spark, B, day)
     mark_done(day)
     print("dzień", day, "gotowy")
 
@@ -143,15 +99,15 @@ if a.mode == "nightly":
         process_day(d, legacy=a.legacy == "true")
 
 elif a.mode == "backfill":
-    df = to_df(legacy_rdd()).where(
+    df = legacy_df(spark, a.bucket).where(
         (F.substring("ingestion_time", 1, 10) >= a.from_day)
         & (F.substring("ingestion_time", 1, 10) < a.before))
-    write_bronze(df)  # ingest_date z ingestion_time
-    build_silver()
+    write_bronze(df, B)  # ingest_date z ingestion_time
+    build_silver(spark, B)
 
 else:  # check
     bronze = spark.read.parquet(f"{B}/lake/bronze")
     bronze.groupBy("source").agg(F.count("*").alias("rows")).show()
-    legacy = to_df(legacy_rdd()).select("event_id")
+    legacy = legacy_df(spark, a.bucket).select("event_id")
     missing = legacy.join(bronze.select("event_id"), "event_id", "left_anti").count()
     print("CHECK brakujące stare rekordy w bronze:", missing)

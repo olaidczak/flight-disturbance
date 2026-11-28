@@ -8,7 +8,7 @@ BUCKET="${1:?Użycie: bash scripts/build_glue.sh <bucket>}"
 rm -rf build/glue && mkdir -p build/glue/pkg/processing
 cp -r src/common build/glue/pkg/
 cp src/processing/__init__.py src/processing/silver_transforms.py src/processing/batch_rows.py \
-   src/processing/batch_schemas.py build/glue/pkg/processing/
+   src/processing/batch_schemas.py src/processing/lake_spark.py build/glue/pkg/processing/
 find build/glue -name "__pycache__" -type d -prune -exec rm -rf {} +
 (cd build/glue/pkg && python -m zipfile -c ../deps.zip .)   # zip nie zawsze jest w Git Bash
 

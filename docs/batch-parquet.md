@@ -11,7 +11,7 @@ Replaces one-JSON-object-per-record storage (≈230k objects/day, one Lambda inv
 
 ## 2. Files Created / Modified
 - `src/processing/archiver.py` – raw JSONL batches instead of per-record bronze objects
-- `src/processing/batch_rows.py`, `batch_schemas.py`, `src/batch/batch_job.py` – Spark job logic, explicit schemas, entry point
+- `src/processing/batch_rows.py`, `batch_schemas.py`, `lake_spark.py`, `src/batch/batch_job.py` – job logic, explicit schemas, fast threaded S3 reader for many small files, entry point
 - `scripts/build_glue.sh` – packages and uploads job + dependencies to `s3://<lake>/glue/`
 - `infra/glue_batch.tf`, `infra/datalake_layers.tf` – Glue job/role/trigger, raw lifecycle, archiver IAM
 - `tests/test_lake.py`, `tests/test_batch.py`, `infra/tests/glue_batch.tftest.hcl`
