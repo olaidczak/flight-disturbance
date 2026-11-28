@@ -118,9 +118,34 @@ resource "aws_glue_job" "batch" {
 }
 
 variable "glue_nightly_enabled" {
-  description = "Czy nocny harmonogram jobu Glue jest włączony. Włącz dopiero po backfillu i kontroli (docs/batch-parquet.md)."
+  description = "Czy nocny harmonogram jobu Glue jest włączony (włączony po backfillu i kontroli, patrz docs/batch-parquet.md)."
   type        = bool
-  default     = false
+  default     = true
+}
+
+# Jednorazowe domknięcie dnia przełączenia (D0): dołącza stare pliki JSON z bronze/ i resztę dnia z raw/.
+# Zwykły przebieg nocny pomija ten dzień (ma już znacznik _done) i nie dołącza starych plików.
+# Po użyciu można usunąć ten trigger (i zmienną glue_cutover_enabled).
+variable "glue_cutover_enabled" {
+  description = "Czy jednorazowy trigger domykający dzień przełączenia 2026-11-28 jest włączony."
+  type        = bool
+  default     = true
+}
+
+resource "aws_glue_trigger" "cutover" {
+  name     = "${local.glue_name}-cutover-2026-11-28"
+  type     = "SCHEDULED"
+  schedule = "cron(30 0 29 11 ? 2026)" # 2026-11-29 00:30 UTC, jednorazowo
+  enabled  = var.glue_cutover_enabled
+
+  actions {
+    job_name = aws_glue_job.batch.name
+    arguments = {
+      "--mode"   = "nightly"
+      "--day"    = "2026-11-28"
+      "--legacy" = "true"
+    }
+  }
 }
 
 resource "aws_glue_trigger" "nightly" {

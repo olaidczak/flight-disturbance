@@ -40,25 +40,34 @@ run "glue_job_has_cost_limits" {
   }
 }
 
-run "nightly_trigger_is_disabled_by_default" {
+run "nightly_trigger_is_enabled_by_default_and_can_be_disabled" {
   command = plan
 
   assert {
-    condition     = aws_glue_trigger.nightly.enabled == false && aws_glue_trigger.nightly.schedule == "cron(0 2 * * ? *)"
-    error_message = "The nightly trigger must be disabled by default and run at 02:00 UTC."
+    condition     = aws_glue_trigger.nightly.enabled == true && aws_glue_trigger.nightly.schedule == "cron(0 2 * * ? *)"
+    error_message = "The nightly trigger must be enabled by default and run at 02:00 UTC."
   }
 }
 
-run "nightly_trigger_can_be_enabled" {
+run "nightly_trigger_can_be_disabled" {
   command = plan
 
   variables {
-    glue_nightly_enabled = true
+    glue_nightly_enabled = false
   }
 
   assert {
-    condition     = aws_glue_trigger.nightly.enabled == true
-    error_message = "glue_nightly_enabled = true must enable the trigger."
+    condition     = aws_glue_trigger.nightly.enabled == false
+    error_message = "glue_nightly_enabled = false must disable the trigger."
+  }
+}
+
+run "cutover_trigger_runs_once_with_legacy_files" {
+  command = plan
+
+  assert {
+    condition     = aws_glue_trigger.cutover.schedule == "cron(30 0 29 11 ? 2026)" && aws_glue_trigger.cutover.actions[0].arguments["--day"] == "2026-11-28" && aws_glue_trigger.cutover.actions[0].arguments["--legacy"] == "true"
+    error_message = "The cut-over trigger must run once, after midnight UTC, for 2026-11-28 with --legacy true."
   }
 }
 
