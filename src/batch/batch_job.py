@@ -21,7 +21,7 @@ liczony z całego bronze.
 Pakiet zależności (common/, processing/) dostarcza --extra-py-files s3://.../glue/deps.zip.
 """
 import argparse
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import boto3
 from pyspark.sql import SparkSession, functions as F
@@ -78,9 +78,10 @@ def process_day(day, legacy=False):
         parts.append(raw)
     else:
         print("brak raw dla", day)
-    if legacy:  # stare pliki, których ingestion_time wypada w tym dniu (data zdarzenia: ten dzień lub poprzedni)
-        prev = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
-        old = legacy_df(spark, a.bucket, event_dates=[prev, day])
+    if legacy:  # stare pliki, których ingestion_time wypada w tym dniu
+        # Czytamy wszystkie daty zdarzenia: aktualizacje starych trzęsień ziemi mają starą datę
+        # zdarzenia, a ingestion_time z tego dnia (filtr po dacie zdarzenia je pomijał).
+        old = legacy_df(spark, a.bucket)
         parts.append(old.where(F.substring("ingestion_time", 1, 10) == day))
     if not parts:
         return
