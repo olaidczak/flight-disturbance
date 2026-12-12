@@ -1,6 +1,6 @@
 # Flight Disturbance – Project Constitution & AI Agent Rules (`AGENTS.md`)
 
-> This file is automatically loaded by AI coding agents (Codex, Antigravity, Claude Code, Cursor) at session startup. It serves as the single source of truth for project architecture, data contracts, cost boundaries, and the minimalist Spec-Driven workflow.
+> This file is automatically loaded by AI coding agents (Codex, Antigravity, Claude Code, Cursor) at session startup. It serves as the single source of truth for project architecture, data contracts, and cost boundaries.
 
 ---
 
@@ -62,18 +62,3 @@
 - **IAM**: Enforce least-privilege access policies.
 - **Cost Control (AWS Free Tier & Student Credits)**: Never provision fixed-hourly paid resources without explicit team approval (e.g., no NAT Gateways, no \$1/mo Customer Managed KMS keys, no more than 10 CloudWatch alarms). Keep `seismic_ws` ECS Fargate `desired_count = 0` when not actively testing.
 - **Testing & Documentation**: Every module must include automated tests (`pytest` in `tests/` for Python, `terraform test` in `infra/tests/` for IaC) and a structured test documentation table (*Test ID | Objective | Steps | Expected Result | Actual Result*) ready for the Milestone report.
-
----
-
-## 6. Minimalist Spec-Driven Process (How We Work with AI)
-
-We do **not** use multi-stage generators that create 7 markdown files per feature. Instead, every new module follows a **1-file workflow**:
-
-1. **Before implementation**: Create or update **one concise file `docs/<module-name>.md` in English** (40–60 lines max, following [`docs/_module-template.md`](docs/_module-template.md)) covering:
-   - Goal, inputs, outputs, and AWS Free Tier / rate-limit compliance,
-   - List of files to create or modify in `src/`, `infra/`, and `tests/`,
-   - **Test Documentation Table** (ready to copy-paste directly into the English Milestone 2 / 3 report).
-2. **After human review**: Implement the code and unit tests following existing conventions in `src/`, `infra/`, and `tests/`, then run verification (`PYTHONPATH=src pytest -q` and `terraform -chdir=infra test`).
-3. **Across future project phases (Gold layer, ML, Custom EC2 Query Service, Dashboard)**:
-   - At the start of each new phase, update `AGENTS.md` with finalized architectural decisions and append new cross-module data/API contracts (e.g., Gold feature schema or query API endpoints) to [`docs/event-schema.md`](docs/event-schema.md).
-   - Keep all previous `docs/<module-name>.md` files in `docs/` as cumulative architecture and test documentation for the final report.

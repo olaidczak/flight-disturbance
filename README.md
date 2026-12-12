@@ -57,7 +57,7 @@ src/
 infra/              # Terraform IaC (S3, SNS/SQS FIFO, Lambda, ECS, DynamoDB, IAM, Secrets, CloudWatch Monitoring)
 ├── tests/          # Offline Terraform unit tests (monitoring.tftest.hcl)
 tests/              # Offline pytest suites (test_pollers_bronze.py, test_lake.py, test_speed.py) & API samples
-docs/               # Event schema (event-schema.md), module specs & Milestone test tables (monitoring.md, speed-layer.md)
+docs/               # Event schema (event-schema.md), module docs & Milestone test tables (monitoring.md, speed-layer.md)
 scripts/            # Lambda packaging script (build_lambda.sh)
 ```
 
@@ -108,5 +108,4 @@ terraform -chdir=infra test
 
 - **[AGENTS.md](AGENTS.md)** – Project constitution, architecture constraints, rate limits, and AI agent guidelines.
 - **[docs/event-schema.md](docs/event-schema.md)** – Shared `Record` contract (Bronze), Silver transformations, and DynamoDB Speed Layer schema.
-- **[docs/monitoring.md](docs/monitoring.md)** & **[docs/speed-layer.md](docs/speed-layer.md)** – Module specifications and Milestone 2 test documentation tables.
-- **[README_SPECKIT.md](README_SPECKIT.md)** – Minimalist 1-file Spec-Driven workflow guide for team contributors.
+- **[docs/monitoring.md](docs/monitoring.md)** & **[docs/speed-layer.md](docs/speed-layer.md)** – Module documentation and Milestone 2 test documentation tables.
