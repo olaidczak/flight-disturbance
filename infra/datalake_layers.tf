@@ -24,7 +24,7 @@ locals {
   silver_transform_name = "${var.project}-silver-transform"
   layers_source_dir     = "${path.module}/../src"
   layers_log_retention  = 14
-  layers_excluded_dirs  = ["ingestion", "dashboard", "ml", "query_service", "seismic_ws", "batch", "__pycache__"]
+  layers_excluded_dirs  = ["ingestion", "dashboard", "ml", "query_service", "seismic_ws", "batch", "processing/gold_*.py", "__pycache__"] # gold_*.py: tylko dla Glue (pyspark)
 }
 
 data "archive_file" "datalake_layers" {
