@@ -45,25 +45,25 @@ run "gold_job_has_cost_limits" {
   }
 }
 
-run "gold_trigger_is_disabled_by_default_and_runs_after_batch" {
+run "gold_trigger_is_enabled_by_default_and_runs_after_batch" {
   command = plan
 
   assert {
-    condition     = aws_glue_trigger.gold_nightly.enabled == false && aws_glue_trigger.gold_nightly.schedule == "cron(30 3 * * ? *)"
-    error_message = "The gold trigger must be disabled by default and run at 03:30 UTC (after the 02:00 UTC batch job)."
+    condition     = aws_glue_trigger.gold_nightly.enabled == true && aws_glue_trigger.gold_nightly.schedule == "cron(30 3 * * ? *)"
+    error_message = "The gold trigger must be enabled by default and run at 03:30 UTC (after the 02:00 UTC batch job)."
   }
 }
 
-run "gold_trigger_can_be_enabled" {
+run "gold_trigger_can_be_disabled" {
   command = plan
 
   variables {
-    gold_nightly_enabled = true
+    gold_nightly_enabled = false
   }
 
   assert {
-    condition     = aws_glue_trigger.gold_nightly.enabled == true
-    error_message = "gold_nightly_enabled = true must enable the trigger."
+    condition     = aws_glue_trigger.gold_nightly.enabled == false
+    error_message = "gold_nightly_enabled = false must disable the trigger."
   }
 }
 

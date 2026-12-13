@@ -45,7 +45,8 @@ data "aws_iam_policy_document" "gold_job" {
     resources = [
       "${local.lake_arn}/lake/gold/*",
       "${local.lake_arn}/lake/_done_gold/*",
-      "${local.lake_arn}/lake_$folder$", # znacznik katalogu tworzony przez konektor S3 Sparka w korzeniu bucketa
+      "${local.lake_arn}/lake_$folder$",      # znaczniki katalogów tworzone przez konektor S3 Sparka
+      "${local.lake_arn}/lake/gold_$folder$", # (poza prefiksami lake/gold/* i lake/_done_gold/*)
     ]
   }
   statement {
@@ -92,9 +93,9 @@ resource "aws_glue_job" "gold" {
 }
 
 variable "gold_nightly_enabled" {
-  description = "Czy nocny harmonogram jobu gold jest włączony. Włącz dopiero po backfillu i porównaniu z notebookiem (docs/gold-layer.md)."
+  description = "Czy nocny harmonogram jobu gold jest włączony. Włączony po backfillu i porównaniu z niezależną implementacją (docs/gold-layer.md)."
   type        = bool
-  default     = false
+  default     = true
 }
 
 resource "aws_glue_trigger" "gold_nightly" {
