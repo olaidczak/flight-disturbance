@@ -63,3 +63,18 @@ The `speed_consumer` Lambda (`src/speed/handler.py`) reuses `to_silver()`, compu
 | `tomorrow_io` | `weather#<station>` | `LATEST` | `features` (temperature, wind_speed, wind_gust, visibility, precipitation, cloud_cover, weather_code) |
 | `noaa_swpc` | `noaa#<series>` | `LATEST` | `features` (series, satellite, kp, proton_speed, proton_density, bt, bx/by/bz_gsm) |
 | `seismic` | `seismic#<unid>` | `LATEST` | `features` (magnitude, depth, region, event_type), `version_time = data.lastupdate` |
+
+---
+
+## 4. Gold Tables (ML Features, Batch)
+
+Built nightly by Glue job `flight-disruption-gold` from `lake/silver/*` (see [gold-layer.md](gold-layer.md)). Column-level contracts live in the table specifications, which are the single source of truth:
+
+| Table | Path | Partition | Grain | Specification |
+|---|---|---|---|---|
+| `landing_eta` | `lake/gold/landing_eta/` | `date` (of `event_time`) | one airborne aircraft snapshot × airport within 100 km | [ml-task1-eta.md](ml-task1-eta.md) |
+| `airport_weather_t60` | `lake/gold/airport_weather_t60/` | `date` (of `event_time`) | one Tomorrow.io observation × airport | [ml-task2-3-weather.md](ml-task2-3-weather.md) |
+
+- **Day D is built only after silver of D+1 is complete** (labels look ahead), so gold lags about two days.
+- Rows with a null label are kept; training code filters them. Train/test splits are by time with a gap of at least 60 minutes.
+- Done markers: `lake/_done_gold/<table>/date=D`. Rebuilding a day overwrites its partition.
