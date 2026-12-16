@@ -52,3 +52,7 @@ output "cloudwatch_alarm_names" {
 output "alarms_sns_topic_arn" {
   value = var.alarm_email != "" ? aws_sns_topic.alarms[0].arn : null
 }
+
+output "sagemaker_role_arn" {
+  value = aws_iam_role.sagemaker.arn
+}
