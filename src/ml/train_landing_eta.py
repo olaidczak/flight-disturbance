@@ -52,7 +52,7 @@ def fit_encoding(train):
 
 def features(df, enc):
     """Macierz cech; wartości kategorii spoza train -> brak (LightGBM traktuje jak missing)."""
-    X = df.drop(columns=KEYS + LABELS)
+    X = df.drop(columns=KEYS + LABELS, errors="ignore")  # przy predykcji etykiet może nie być
     X["callsign_prefix"] = X["callsign_prefix"].where(X["callsign_prefix"].isin(enc["prefixes"]), "OTHER")
     for c in CATEGORICAL:
         cats = enc["cats"][c]
