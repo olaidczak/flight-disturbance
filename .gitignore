@@ -8,7 +8,10 @@ __pycache__
 *tfplan*
 build/
 __pycache__/
+.pytest_cache
 
 .agents/
 
 private_files
+
+notebooks/data
