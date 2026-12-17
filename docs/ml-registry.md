@@ -50,17 +50,19 @@ Registration scores the new model (challenger) and the latest **Approved** versi
 - To change a status by hand: `aws sagemaker update-model-package --model-package-arn <arn> --model-approval-status Approved|Rejected`.
 - **Console**: SageMaker AI → Models → Model registry (or SageMaker Studio → Models) → group → version: status, description, metadata (training job, dataset version, key test metrics, champion ARN). Training jobs and their logs: SageMaker AI → Training → Training jobs → job → View logs.
 
-## 4. Current state (2026-12-16, dataset `v=2026-12-14`, test = 2026-12-12 → 12-14)
-| Group | Version | Status | Test result |
+## 4. Current state (2026-12-17, dataset `v=2026-12-15` rolling: train 11-21 → 12-09, validation 12-10 → 12-12, test 12-13 → 12-15)
+| Group | Version in use | Status of latest | Test result of the version in use |
 |---|---|---|---|
-| `landing-eta` | 1 | Approved | landing AUC 0.999, balanced acc. 0.983; ETA MAE 2.02 min (naive 7.52), median error 0.73 min |
-| `airport-weather-vis` | 1 | Approved | AUC 0.909, balanced acc. 0.796 (persistence 0.769), F1 0.595 |
-| `airport-weather-ceil` | 1 | Rejected | AUC 0.883, balanced acc. 0.802 < persistence 0.819. **No approved model: use persistence until a retrain passes.** |
+| `landing-eta` | 3 | Approved over v2 | landing AUC 0.999, balanced acc. 0.985; ETA MAE 2.08 min (naive 7.48), median error 0.73 min, 90% within 3.5 min |
+| `airport-weather-vis` | 3 | Approved over v2 | AUC 0.956, PR-AUC 0.760, balanced acc. 0.887 (persistence 0.838), F1 0.714 |
+| `airport-weather-ceil` | none | v2 Rejected (v1 Rejected) | v2: AUC 0.916, balanced acc. 0.786 < persistence 0.845. **No approved model: use persistence until a retrain passes.** |
 
-Known model weaknesses: task 1 ETA misses large delays (e.g. EPKK snow evening 2026-12-13, 70+ min actual vs ~20 predicted), see [idea-congestion-feature.md](idea-congestion-feature.md). Task 3 beat persistence on validation (0.872 vs 0.856) but not on the 3-day test with a much lower share of low ceilings (33% vs 59%); the test sets of tasks 2/3 are small (~1.4k rows).
+Version history: v1 = dataset `v=2026-12-14` (fixed split, train up to 12-08). v2 of `landing-eta` and `airport-weather-vis` = the same training data with a longer test set (identical models, approved as "not worse"). v3 = rolling window with one more training day; compared with v2 on the v3 test set: `landing-eta` ETA MAE +1.6% (within the 2% tolerance), landing log loss −1.2%; `airport-weather-vis` log loss +0.4%, balanced acc. +1.3%, PR-AUC +3.1%.
+
+Known model weaknesses: task 1 ETA misses large delays (e.g. EPKK snow evening 2026-12-13, 70+ min actual vs ~20 predicted), see [idea-congestion-feature.md](idea-congestion-feature.md). Task 3 ranks cases well (AUC 0.92) but its validation-tuned threshold fails on test days with far fewer low ceilings (37% vs 59% in validation); the test sets of tasks 2/3 are small (~1.4k rows).
 
 ## 5. Limits
-- **Champion/challenger path not yet run against AWS**: every group got its first model, so downloading and scoring an existing champion has only been unit-tested. The first registration of a second model in any group is the live check.
+- **Capacity waits**: GPU training instances in `eu-north-1` are often unavailable ("Training job waiting for capacity", up to 1.5 h observed for `ml.g6.*`). A pending job counts against the quota (1 per type), so jobs cannot queue behind each other; use another type (`ml.g5.xlarge` started immediately on 2026-12-17) or stop and resubmit.
 - **Serving not run in SageMaker**: batch transform quota is 0 for every instance type, so `scripts/score_landing_eta_sagemaker.py` (task 1 batch scoring) has not run and the serving code (`inference*.py`) has only been tested locally. Needs quota `L-7939E4EC` (`ml.m5.xlarge for transform job usage`). No scoring script for tasks 2/3 yet.
 - **No schedule**: retraining and registration are manual; no live (single-observation) prediction.
 - **SDK role check disabled**: `scripts/train_sagemaker.py` sets `SAGEMAKER_VALIDATE_ROLE=false` because the organization's region-restricting SCP makes `iam:SimulatePrincipalPolicy` report false denies; the role works in `eu-north-1`.
@@ -86,7 +88,7 @@ Known model weaknesses: task 1 ETA misses large delays (e.g. EPKK snow evening 2
 | **T-ML-03** | Serving round trip without label columns; registry evaluation reproduces training metrics | `pytest -q tests/test_landing_eta_registry.py tests/test_weather.py -k "serving or evaluate"` | all pass | 6 passed |
 | **T-ML-04** | Approval rules: baselines, champion tolerance | `pytest -q -k "decide or champion or baselines"` | all pass | 4 passed |
 | **T-ML-05** | Terraform: SageMaker role reads only `lake/gold/*`, writes only `ml/*` | `terraform -chdir=infra test` | all runs pass | 13 passed, 0 failed |
-| **T-ML-06** | Live: training jobs | `scripts/train_sagemaker.py` for each task on `ml.g6.xlarge` | `Completed`, metrics in `metrics.json` | `landing-eta-2026-12-16-21-12-47-546` (134 s), `weather-vis-2026-12-16-22-22-54-275` (48 s), `weather-ceil-2026-12-16-22-24-38-229` (48 s): Completed |
+| **T-ML-06** | Live: training jobs | `scripts/train_sagemaker.py` for each task on `ml.g6.xlarge` | `Completed`, metrics in `metrics.json` | `landing-eta-2026-12-16-21-12-47-546` (134 s), `weather-vis-2026-12-16-22-22-54-275` (48 s), `weather-ceil-2026-12-16-22-24-38-229` (48 s): Completed; 2026-12-17 retrain on `ml.g5.xlarge`: `landing-eta-2026-12-17-16-39-14-657` (214 s), `weather-vis-2026-12-17-16-43-52-006` (59 s), `weather-ceil-2026-12-17-16-22-14-385` (59 s) |
 | **T-ML-07** | Live: registration of first models; local evaluation equals training-job test metrics | `ml.register_landing_eta` / `ml.register_weather` | versions created with status from the rules | `landing-eta/1` Approved (ETA MAE 2.0205 = job), `airport-weather-vis/1` Approved, `airport-weather-ceil/1` Rejected (lost to persistence) |
-| **T-ML-08** | Live: champion/challenger with an existing Approved version | register a second training job in a group with an Approved version | Approved or Rejected with both models' metrics in `evaluation.json` | *(not run yet)* |
+| **T-ML-08** | Live: champion/challenger with an existing Approved version | register a second training job in a group with an Approved version | Approved or Rejected with both models' metrics in `evaluation.json` | `landing-eta/2`, `/3` and `airport-weather-vis/2`, `/3` Approved against the previous version (both models scored on the challenger's test set, see `evaluation.json`); `airport-weather-ceil/2` Rejected (no champion, lost to persistence) |
 | **T-ML-09** | Live: batch scoring in the SageMaker container | `scripts/score_landing_eta_sagemaker.py --date D` | `Completed`, predictions in `ml/predictions/landing_eta/date=D/` | *(blocked: transform quota 0)* |
