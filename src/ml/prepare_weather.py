@@ -4,7 +4,8 @@
 
 Podział po dniu event_time. Etykiety patrzą 60 min w przód, więc z train i validation odrzucane są wiersze
 z ostatnich GAP_MIN minut przed granicą (spec: przerwa >= HORIZON). Zostają obie etykiety (y_vis, y_ceil);
-wiersze z null w danej etykiecie odrzuca trening.
+wiersze z null w danej etykiecie odrzuca trening. Granice zbiorów: okno kroczące jak w prepare_landing_eta.py
+(test = ostatnie 3 dni, validation = 3 dni przed nim, train = reszta).
 
 Uruchomienie z katalogu głównego repo:
     PYTHONPATH=src .venv/bin/python -m ml.prepare_weather --test-end 2026-12-14
@@ -17,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 import boto3
 import pandas as pd
 
-from ml.prepare_landing_eta import days
+from ml.prepare_landing_eta import days, rolling_bounds
 
 GOLD_PREFIX = "lake/gold/airport_weather_t60/"
 OUT_PREFIX = "ml/airport_weather_t60/"
@@ -55,10 +56,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--bucket", default="flight-disruption-datalake-592964949672")
     p.add_argument("--start", default="2026-11-21")
-    p.add_argument("--train-end", default="2026-12-08")
-    p.add_argument("--val-end", default="2026-12-11")
-    p.add_argument("--test-end", default="2026-12-15")
+    p.add_argument("--test-end", required=True, help="ostatni dzień gold w zbiorze (wersja v=<test-end>)")
+    p.add_argument("--train-end", help="domyślnie okno kroczące: test-end − 6 dni")
+    p.add_argument("--val-end", help="domyślnie okno kroczące: test-end − 3 dni")
     a = p.parse_args()
+    rolling = rolling_bounds(a.test_end)
+    a.train_end, a.val_end = a.train_end or rolling[0], a.val_end or rolling[1]
 
     s3 = boto3.client("s3")
     parts = split(read_gold(s3, a.bucket, a.start, a.test_end), a.train_end, a.val_end)

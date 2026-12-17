@@ -6,8 +6,11 @@ Podział po czasie: lot (flight_id) trafia w całości do zbioru, w którego zak
 pierwszy rekord. Wiersze z y_land = null (utracony zasięg, wynik nieznany) są odrzucane.
 Obie etykiety zostają: krok 1 uczy y_land na wszystkich wierszach, krok 2 eta_min na y_land = 1.
 
+Okno kroczące (domyślnie): test = ostatnie 3 dni do --test-end, validation = 3 dni przed nim,
+train = wszystko od --start; każdy nowy dzień gold przesuwa okno, więc train rośnie.
+
 Uruchomienie z katalogu głównego repo:
-    PYTHONPATH=src .venv/bin/python -m ml.prepare_landing_eta
+    PYTHONPATH=src .venv/bin/python -m ml.prepare_landing_eta --test-end 2026-12-15
 """
 import argparse
 import io
@@ -39,6 +42,14 @@ def days(start, end):
         d += timedelta(days=1)
 
 
+def rolling_bounds(test_end, test_days=3, val_days=3):
+    """Okno kroczące: test = ostatnie test_days dni, validation = val_days dni przed nim, train = reszta.
+    Zwraca (train_end, val_end) dla split()."""
+    end = date.fromisoformat(test_end)
+    val_end = end - timedelta(days=test_days)
+    return (val_end - timedelta(days=val_days)).isoformat(), val_end.isoformat()
+
+
 def read_gold(s3, bucket, start, end):
     frames = []
     for day in days(start, end):
@@ -55,10 +66,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--bucket", default="flight-disruption-datalake-592964949672")
     p.add_argument("--start", default="2026-11-21")
-    p.add_argument("--train-end", default="2026-12-08")
-    p.add_argument("--val-end", default="2026-12-11")
-    p.add_argument("--test-end", default="2026-12-15")
+    p.add_argument("--test-end", required=True, help="ostatni dzień gold w zbiorze (wersja v=<test-end>)")
+    p.add_argument("--train-end", help="domyślnie okno kroczące: test-end − 6 dni")
+    p.add_argument("--val-end", help="domyślnie okno kroczące: test-end − 3 dni")
     a = p.parse_args()
+    rolling = rolling_bounds(a.test_end)
+    a.train_end, a.val_end = a.train_end or rolling[0], a.val_end or rolling[1]
 
     s3 = boto3.client("s3")
     parts = split(read_gold(s3, a.bucket, a.start, a.test_end), a.train_end, a.val_end)

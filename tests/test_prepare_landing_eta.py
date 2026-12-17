@@ -5,7 +5,7 @@ Run from repository root:
 """
 import pandas as pd
 
-from ml.prepare_landing_eta import days, split
+from ml.prepare_landing_eta import days, rolling_bounds, split
 
 
 def rows(flight_id, times, y_land=1.0):
@@ -36,3 +36,10 @@ def test_null_label_rows_dropped():
 
 def test_days_inclusive():
     assert list(days("2026-12-14", "2026-12-15")) == ["2026-12-14", "2026-12-15"]
+
+
+def test_rolling_bounds_move_with_test_end():
+    # test 12-13..12-15, validation 12-10..12-12, train ..12-09
+    assert rolling_bounds("2026-12-15") == ("2026-12-09", "2026-12-12")
+    assert rolling_bounds("2026-12-16") == ("2026-12-10", "2026-12-13")  # one more day goes into train
+    assert rolling_bounds("2027-01-01") == ("2026-12-26", "2026-12-29")  # across month/year
