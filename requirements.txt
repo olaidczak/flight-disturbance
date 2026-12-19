@@ -1,11 +1,14 @@
 requests
 websockets>=14.0
-requests
 dotenv
+boto3
+numpy
 pandas
 pytest
 pyarrow
 matplotlib
+ipykernel
 scikit-learn
+joblib
 sagemaker>=3.22,<4
 lightgbm==4.7.0
