@@ -1,5 +1,14 @@
-websockets>=14.0
 requests
+websockets>=14.0
 dotenv
 pandas
 pytest
+pyarrow
+matplotlib
+scikit-learn
+sagemaker>=3.22,<4
+lightgbm==4.7.0
+boto3
+numpy
+ipykernel
+joblib
